@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://cripto-pulso.vercel.app"),
   title: { default: "CriptoPulso", template: "%s | CriptoPulso" },
-  description: "Información y educación para comprender criptomonedas, dólar, canasta familiar y abastecimiento de combustibles en Bolivia.",
+  description: "Saldos de combustibles en Bolivia, estaciones cercanas y análisis del abastecimiento con datos de la ANH.",
   robots: {
     index: true,
     follow: true,

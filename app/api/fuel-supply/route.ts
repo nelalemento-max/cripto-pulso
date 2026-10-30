@@ -12,7 +12,7 @@ const allowedOrigins = new Set(["https://mci-industria.web.app","https://mci-ind
 const corsHeaders = (request:NextRequest) => { const origin=request.headers.get("origin")??""; return {"Access-Control-Allow-Origin":allowedOrigins.has(origin)?origin:"https://mci-industria.web.app","Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Allow-Headers":"Content-Type",Vary:"Origin"}; };
 export function OPTIONS(request:NextRequest){return new NextResponse(null,{status:204,headers:corsHeaders(request)});}
 type Product = keyof typeof products;
-type AnhStation = { id:number; nombre:string; direccion?:string; zona?:string; departamento_id:number; lat?:number|string; lng?:number|string; saldo_litros?:number|string; despacho_en_curso?:boolean; fecha_hora_despacho?:string|null; seguimiento_id?:number|null; con_venta?:boolean; fecha_ultima_venta?:string|null; updated_at?:string|null };
+type AnhStation = { id:number; nombre:string; direccion?:string; zona?:string; departamento_id:number; lat?:number|string; lng?:number|string; saldo_litros?:number|string; despacho_en_curso?:boolean; fecha_hora_despacho?:string|null; seguimiento_id?:string|number|null; con_venta?:boolean; fecha_ultima_venta?:string|null; updated_at?:string|null };
 type PreviousSnapshot = { station_id:number; balance_liters:number; observed_bucket:string };
 type CapacityProfile = { station_id:number; estimated_capacity_liters:number; max_reported_liters:number; readings_above_threshold:number; capacity_source:"default"|"learned" };
 type DailyMetric = { station_id:number; local_day:string; estimated_sales_liters:number; estimated_restock_liters:number; restock_events:number; readings:number; first_reading:string; last_reading:string };
