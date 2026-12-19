@@ -1,5 +1,6 @@
 'use client';
 import {useState} from 'react';
+import PriceCrosshair,{type CrosshairSample} from './PriceCrosshair';
 import {addDays,dayDiff,type Point,type OfficialPoint,type ForecastRun,type ForecastPoint} from '@/lib/diesel-model';
 type Run=Omit<ForecastRun,'inputs'>;
 type Score={count:number;mae:number|null;baselineMae:number|null;rows:{issued:string;day:string;forecast:number;actual:number;error:number}[]};
@@ -10,7 +11,7 @@ const time=(d:string)=>new Date(d).toLocaleString('es-BO',{timeZone:'America/La_
 const colors={official:'#42e6a4',reconstruction:'#53baff',forecast:'#ffba49'};
 export default function DieselPriceTimeline({data}:{data:TimelineData}){
  const [days,setDays]=useState(30),[view,setView]=useState('timeline'),[group,setGroup]=useState(10),[targetDay,setTargetDay]=useState(addDays(data.today,1)),[horizon,setHorizon]=useState('1');
- const [tip,setTip]=useState('Selecciona un punto o una vela para ver sus datos.');
+ const [tip,setTip]=useState('Mueve la cruz o toca la gráfica para consultar datos. La etiqueta lateral indica el precio bajo el cursor; el recuadro muestra los registros de la fecha seleccionada.');
  const start=addDays(data.today,-days),end=addDays(data.today,7);
  const actual=data.official.filter(p=>p.day<=data.today).sort((a,b)=>a.day.localeCompare(b.day));
  const anchor=actual.filter(p=>p.day<start).at(-1);
@@ -34,6 +35,25 @@ export default function DieselPriceTimeline({data}:{data:TimelineData}){
  const cmin=candles.length?Math.min(...candles.map(c=>c.low))-.2:0,cmax=candles.length?Math.max(...candles.map(c=>c.high))+.2:1;
  const cy=(v:number)=>285-(v-cmin)/(cmax-cmin||1)*230;
  const candleTooltip=(c:typeof candles[number])=>`${time(new Date(c.at).toISOString())} · Apertura Bs ${money(c.open)} · Máximo ${money(c.high)} · Mínimo ${money(c.low)} · Cierre ${money(c.close)} · ${c.count} lectura(s). Estimaciones para ${date(target)}.`;
+ const timelineSamples:CrosshairSample[]=[];
+ for(let day=start;day<=end;day=addDays(day,1)){
+  const a=day<=data.today&&day<=(actual.at(-1)?.day??'')?actual.filter(p=>p.day<=day).at(-1):undefined;
+  const r=recon.find(p=>p.day===day),f=data.forecast?.points.find(p=>p.day===day);
+  const rows:CrosshairSample['rows']=[];
+  if(a)rows.push({label:a.day===day?'ANH registrado':'ANH último registro',value:`Bs ${money(a.value)}`,color:colors.official,y:y(a.value)});
+  if(r)rows.push({label:'Reconstrucción',value:`Bs ${money(r.value)}`,color:colors.reconstruction,y:y(r.value)});
+  if(f){rows.push({label:'Estimación no oficial',value:`Bs ${money(f.value)}`,color:colors.forecast,y:y(f.value)});rows.push({label:'Sensibilidad',value:`${money(f.low)} – ${money(f.high)}`});}
+  if(a&&r)rows.push({label:'Reconstr. − ANH',value:`${r.value-a.value>=0?'+':''}${money(r.value-a.value)} Bs/L`});
+  if(!rows.length)rows.push({label:'Datos',value:'Sin registro'});
+  timelineSamples.push({x:x(day),label:date(day)+' '+day.slice(0,4),rows});
+ }
+ const candleSamples:CrosshairSample[]=candles.map((c,i)=>({x:80+(i+.5)*850/candles.length,label:time(new Date(c.at).toISOString()),rows:[
+  {label:'Apertura',value:`Bs ${money(c.open)}`,y:cy(c.open)},
+  {label:'Máximo',value:`Bs ${money(c.high)}`,color:'#42e6a4',y:cy(c.high)},
+  {label:'Mínimo',value:`Bs ${money(c.low)}`,color:'#ff747b',y:cy(c.low)},
+  {label:'Cierre estimado',value:`Bs ${money(c.close)}`,color:colors.forecast,y:cy(c.close)},
+  {label:'Lecturas / objetivo',value:`${c.count} / ${date(target)}`},
+ ]}));
  return <article className="diesel-section price-observatory"><div className="price-chart-heading"><div><small>ANH + MODELO CRIPTOPULSO</small><h2>La trayectoria del diésel</h2></div><div className="price-controls"><button aria-pressed={view==='timeline'} onClick={()=>setView('timeline')}>Línea de tiempo</button><button aria-pressed={view==='candles'} onClick={()=>setView('candles')}>Velas de estimaciones</button></div></div>
  <div className="price-legend"><span style={{color:colors.official}}>━ Oficial ANH</span><span style={{color:colors.reconstruction}}>━ Reconstrucción con EIA</span><span style={{color:colors.forecast}}>┄ Estimación futura</span></div>
  {data.warnings.map(w=><p className="price-warning" key={w}>{w}</p>)}
@@ -50,11 +70,13 @@ export default function DieselPriceTimeline({data}:{data:TimelineData}){
  {officialMarkers.map((p,i)=><circle key={'o'+i} cx={x(p.day)} cy={y(p.value)} r="4" fill={colors.official} tabIndex={0} onFocus={()=>setTip(`${date(p.day)} · ANH Bs ${money(p.value)} · ${p.kind==='effective'?'Fecha de vigencia documentada':'Observación de la tabla ANH; no acredita la hora de entrada en vigencia'}`)} onMouseEnter={()=>setTip(`${date(p.day)} · ANH Bs ${money(p.value)} · ${p.kind==='effective'?'Vigencia documentada':'Observación de la tabla'}`)}><title>{date(p.day)} ANH {money(p.value)}</title></circle>)}
  {recon.map(p=><circle key={'r'+p.day} cx={x(p.day)} cy={y(p.value)} r="5" fill={colors.reconstruction} fillOpacity=".3" tabIndex={0} onFocus={()=>setTip(`${date(p.day)} · Reconstrucción retrospectiva: Bs ${money(p.value)}. No fue una predicción emitida entonces.`)} onMouseEnter={()=>setTip(`${date(p.day)} · Reconstrucción retrospectiva: Bs ${money(p.value)}.`)}><title>Reconstrucción {date(p.day)}: {money(p.value)}</title></circle>)}
  {data.forecast?.points.map(p=><circle key={'f'+p.day} cx={x(p.day)} cy={y(p.value)} r="5" fill={colors.forecast} tabIndex={0} onFocus={()=>setTip(`${date(p.day)} · Estimación Bs ${money(p.value)} · Sensibilidad ${money(p.low)}–${money(p.high)} · Emitida ${time(data.forecast!.issued_at)}`)} onMouseEnter={()=>setTip(`${date(p.day)} · Estimación Bs ${money(p.value)} · Sensibilidad ${money(p.low)}–${money(p.high)}`)}><title>{date(p.day)} estimación {money(p.value)}</title></circle>)}
+ <PriceCrosshair key={`timeline-${days}`} samples={timelineSamples} top={35} bottom={300} priceAt={py=>min+(300-py)/245*(max-min)}/>
  </svg></div><p className="price-tooltip" aria-live="polite">{tip}</p><p>La línea verde termina en las observaciones disponibles. La franja naranja es un rango de sensibilidad, no un intervalo de confianza validado ni una fecha de ajuste anunciada por ANH.</p></>:<><div className="price-controls"><label>Agrupar lecturas<select value={group} onChange={e=>setGroup(+e.target.value)}><option value={1}>1 hora</option><option value={10}>10 horas</option><option value={24}>24 horas</option></select></label><label>Precio estimado para<input type="date" value={targetDay} min={addDays(data.today,-9)} max={addDays(data.today,7)} onChange={e=>{if(e.target.value)setTargetDay(e.target.value)}}/></label></div>
  <p>Cada vela agrupa estimaciones emitidas para <b>la misma fecha objetivo</b>. Verde: cierre mayor o igual a la apertura; rojo: cierre menor. Estos colores describen la vela, no precios oficiales.</p>
  {candles.length?<div className="price-chart-scroll"><svg viewBox="0 0 1000 340" role="img" aria-label="Velas OHLC de las estimaciones archivadas para una misma fecha objetivo">
  {[0,1,2,3,4].map(i=>{const v=cmin+(cmax-cmin)*i/4;return <g key={i}><line x1="70" x2="940" y1={cy(v)} y2={cy(v)} stroke="#294638"/><text x="60" y={cy(v)+4} textAnchor="end" fill="#b5c9bf" fontSize="12">{money(v)}</text></g>})}
  {candles.map((c,i)=>{const cx=80+(i+.5)*850/candles.length,w=Math.min(32,600/candles.length),color=c.close>=c.open?'#42e6a4':'#ff747b';return <g key={c.at} tabIndex={0} role="img" aria-label={candleTooltip(c)} onFocus={()=>setTip(candleTooltip(c))} onMouseEnter={()=>setTip(candleTooltip(c))} onClick={()=>setTip(candleTooltip(c))}><title>{candleTooltip(c)}</title><rect x={cx-w} y="40" width={w*2} height="250" fill="transparent"/><line x1={cx} x2={cx} y1={cy(c.high)} y2={cy(c.low)} stroke={color} strokeWidth="2"/><rect x={cx-w/2} y={Math.min(cy(c.open),cy(c.close))} width={w} height={Math.max(2,Math.abs(cy(c.open)-cy(c.close)))} fill={color}/>{(i===0||i===candles.length-1||i===Math.floor(candles.length/2))&&<text x={cx} y="315" textAnchor="middle" fill="#b5c9bf" fontSize="11">{time(new Date(c.at).toISOString())}</text>}</g>})}
+ <PriceCrosshair key={`candles-${group}-${target}`} samples={candleSamples} top={55} bottom={285} priceAt={py=>cmin+(285-py)/230*(cmax-cmin)}/>
  </svg></div>:<p>Las velas aparecerán cuando se guarde la primera estimación.</p>}<p className="price-tooltip" aria-live="polite">{tip}</p><p>Revisión cada hora. Si EIA, BCB y los datos de calibración no cambian, la vela permanece plana. Una lectura forma una vela sin recorrido; diez horas no garantizan diez lecturas si hubo interrupciones.</p></>}
  {data.forecast&&<p>Última emisión: <b>{time(data.forecast.issued_at)}</b> (Bolivia). Datos: {data.market.eiaVia} hasta {data.market.eiaLast??'—'}; BCB hasta {data.market.bcbLast??'—'}. {data.forecast.issued_day!==data.today?'Esta previsión es de una fecha anterior; revisa su antigüedad.':''}</p>}
  <div className="price-chart-heading"><h3>Aprendizaje comprobable</h3><label>Plazo evaluado<select value={horizon} onChange={e=>setHorizon(e.target.value)}><option value="1">1 día</option><option value="3">3 días</option><option value="7">7 días</option></select></label></div>
