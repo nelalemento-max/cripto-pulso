@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseEia,parseBcb,inputsAt,makeForecast,evaluate,addDays,MODEL_VERSION} from '../lib/diesel-model.ts';
+import {parseEia,parseBcb,parseFred,inputsAt,makeForecast,evaluate,addDays,MODEL_VERSION} from '../lib/diesel-model.ts';
 const eia=Array.from({length:20},(_,i)=>({day:addDays('2026-11-30',i),value:.9-i*.002}));
 const bcb=eia.map(p=>({...p,value:12}));
 test('EIA retains missing days and converts US gallons without shifting columns',()=>{
@@ -30,3 +30,5 @@ test('hourly forecasts count once per day and never score a day still open',()=>
  assert.equal(evaluate([make('10')],obs,'2026-12-19',2).length,0);
  assert.equal(evaluate([{...make('10'),model_version:'old'}],obs,'2026-12-19',1).length,0);
 });
+
+test('FRED fallback parses only the identified EIA recent-observations table',()=>{assert.deepEqual(parseFred('<table id="recent-obs"><tr><td>2026-12-15:&nbsp;</td><td>3.785411784</td></tr></table>'),[{day:'2026-12-15',value:1}]);assert.deepEqual(parseFred('<table><tr><td>2026-12-15:</td><td>99</td></tr></table>'),[]);});

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase-admin';
-import { SOURCES,HISTORY,MODEL_VERSION,boliviaDay,addDays,parseEia,parseBcb,reconstruction,makeForecast,evaluate,type Point,type ForecastRun } from '@/lib/diesel-model';
+import { SOURCES,HISTORY,MODEL_VERSION,boliviaDay,addDays,parseEia,parseBcb,parseFred,reconstruction,makeForecast,evaluate,type Point,type ForecastRun } from '@/lib/diesel-model';
 export const maxDuration=60;
 export const dynamic='force-dynamic';
 async function sourceHtml(url:string){const r=await fetch(url,{signal:AbortSignal.timeout(25000),next:{revalidate:3600}});if(!r.ok)throw Error(`HTTP ${r.status}`);return r.text();}
@@ -8,7 +8,7 @@ export async function GET(){
  try {
  const db=createAdminClient(), today=boliviaDay(), warnings:string[]=[];
  let price:number|null=null, checkedAt:string|null=null, live=false;
- const [anh,eiaResponse,bcbResponse]=await Promise.allSettled([sourceHtml(SOURCES.anh),sourceHtml(SOURCES.eia),sourceHtml(SOURCES.bcb)]);
+ const [anh,eiaResponse,bcbResponse,fredResponse]=await Promise.allSettled([sourceHtml(SOURCES.anh),sourceHtml(SOURCES.eia),sourceHtml(SOURCES.bcb),sourceHtml(SOURCES.fred)]);
  if(anh.status==='fulfilled'){
   const match=anh.value.match(/<td\b[^>]*>\s*Diesel Oil\s*<\/td>\s*<td\b[^>]*>\s*(\d+[.,]\d{2})\s*<\/td>/i);
   if(match){const n=Number(match[1].replace(',','.'));if(n>0&&n<100){price=n;checkedAt=new Date().toISOString();live=true;}}
@@ -21,7 +21,10 @@ export async function GET(){
   ]);
   if(results.some(r=>r.error))warnings.push('No se pudo guardar toda la observación oficial.');
  }else warnings.push('ANH no respondió: se muestra la última observación guardada, no una confirmación de vigencia.');
- const parsed={eia:eiaResponse.status==='fulfilled'?parseEia(eiaResponse.value):[],bcb:bcbResponse.status==='fulfilled'?parseBcb(bcbResponse.value):[]};
+ const directEia=eiaResponse.status==='fulfilled'?parseEia(eiaResponse.value):[];
+ const fredEia=fredResponse.status==='fulfilled'?parseFred(fredResponse.value):[];
+ const eiaVia=directEia.length?'EIA':fredEia.length?'EIA vía FRED':'Historial guardado';
+ const parsed={eia:directEia.length?directEia:fredEia,bcb:bcbResponse.status==='fulfilled'?parseBcb(bcbResponse.value):[]};
  await Promise.all((['eia','bcb'] as const).map(async series=>{
   const values=parsed[series].filter(p=>p.day>=addDays(today,-120)&&p.day<=today);
   if(!values.length){const result=series==='eia'?eiaResponse:bcbResponse;const reason=result.status==='rejected'?(result.reason?.name==='TimeoutError'?'tiempo de espera agotado':String(result.reason?.message??'conexión fallida')):'formato no reconocido';warnings.push(`No se pudo actualizar ${series.toUpperCase()} (${reason}); se usará su historial guardado.`);return;}
@@ -56,6 +59,6 @@ export async function GET(){
  const change=recent.length>=2&&price!==null?Number((price-Number(recent[0].price_bob)).toFixed(2)):null;
  return NextResponse.json({today,price,checkedAt,live,source:SOURCES.anh,history,historyAvailable:!obs.error,change,signal:change===null?'Historial insuficiente':change>0?'Subida observada':change<0?'Bajada observada':'Sin cambio observado',forecastAvailable:!!current,official,reconstruction:reconstruction(eia,bcb,today),forecast:current,scores,
   // Full inputs stay in the audit table; only the latest run exposes them here.
-  runs:runs.slice(0,240).map(({inputs:_,...r})=>r),ticks:ticks.data??[],market:{eiaLast:eia.at(-1)?.day??null,bcbLast:bcb.at(-1)?.day??null},warnings}, {headers:{'Cache-Control':'public, s-maxage=300'}});
+  runs:runs.slice(0,240).map(({inputs:_,...r})=>r),ticks:ticks.data??[],market:{eiaVia,eiaLast:eia.at(-1)?.day??null,bcbLast:bcb.at(-1)?.day??null},warnings}, {headers:{'Cache-Control':'public, s-maxage=300'}});
  }catch{ return NextResponse.json({error:'No se pudo preparar el observatorio. Intenta nuevamente.'},{status:503}); }
 }

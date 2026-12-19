@@ -1,6 +1,6 @@
 # Observatorio diésel v1
 
-Fuentes: ANH tabla s=522 (precio observado), EIA Gulf Coast ULSD (proxy, USD/galón US), BCB TCO (Bs/USD). Fechas fuente y fuentes históricas incluidas en `lib/diesel-model.ts`. No usa Argus ni pretende ejecutar el disparador normativo.
+Fuentes: ANH tabla s=522 (precio observado), EIA Gulf Coast ULSD (proxy, USD/galón US), con respaldo de las cinco observaciones recientes de la misma serie DDFUELUSGULF en FRED, BCB TCO (Bs/USD). Fechas fuente y fuentes históricas incluidas en `lib/diesel-model.ts`. No usa Argus ni pretende ejecutar el disparador normativo.
 
 - Reconstrucción retrospectiva: promedios de 7 observaciones EIA/7 días lunes-viernes BCB, costos históricos 3,94 / 4,13 Bs/L según fecha, márgenes 0,80, divisor 0,87. Los históricos descargados pueden estar revisados: no son prueba de predicción.
 - Predicción experimental: ancla al precio ANH disponible, extrapola cambio EIA × BCB con tendencia de hasta 14 observaciones, límites diarios explícitos y corrección gradual del error histórico. No anuncia una fecha de ajuste regulatorio.

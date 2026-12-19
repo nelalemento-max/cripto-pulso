@@ -2,6 +2,7 @@ export const MODEL_VERSION = 'eia-bcb-v1';
 export const SOURCES = {
   anh: 'https://www.anh.gob.bo/w2026/contenido.php?s=522',
   eia: 'https://www.eia.gov/dnav/pet/hist/eer_epd2dxl0_pf4_rgc_dpgD.htm',
+  fred: 'https://fred.stlouisfed.org/series/DDFUELUSGULF',
   bcb: 'https://www.bcb.gob.bo/bcb_tco_publico_ultima_cotizacion.php',
 };
 export type Point = { day: string; value: number };
@@ -34,6 +35,17 @@ export function parseEia(html: string): Point[] {
   }
   return out.sort((a,b) => a.day.localeCompare(b.day));
 }
+// FRED republishes the same EIA series; recent observations complement persisted history.
+export function parseFred(html: string): Point[] {
+  const table=html.match(/<table\b[^>]*id=["']recent-obs["'][^>]*>([\s\S]*?)<\/table>/i)?.[1]??'';
+  const out:Point[]=[];
+  for(const row of table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)){
+    const cells=[...row[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(c=>clean(c[1]));
+    const day=cells[0]?.match(/^(\d{4}-\d{2}-\d{2}):/)?.[1];
+    if(day&&/^\d+\.\d+$/.test(cells[1]??'')&&+cells[1]>0&&+cells[1]<30)out.push({day,value:+cells[1]/3.785411784});
+  }
+  return out.sort((a,b)=>a.day.localeCompare(b.day));
+}
 export function parseBcb(html: string): Point[] {
   const months = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   const out: Point[] = [];
@@ -50,7 +62,7 @@ export function parseBcb(html: string): Point[] {
 export function inputsAt(eia: Point[], bcb: Point[], day: string) {
   const e = eia.filter(p => p.day <= day).slice(-14);
   const b = bcb.filter(p => p.day <= day && ![0,6].includes(new Date(p.day+'T12:00:00Z').getUTCDay())).slice(-14);
-  if (e.length < 7 || b.length < 7 || dayDiff(day,e.at(-1)!.day) > 10 || dayDiff(day,b.at(-1)!.day) > 4) return null;
+  if (e.length < 7 || b.length < 7 || dayDiff(day,e.slice(-7)[0].day)>25 || dayDiff(day,e.at(-1)!.day) > 10 || dayDiff(day,b.at(-1)!.day) > 4) return null;
   return { eia:e, bcb:b, eiaMean:mean(e.slice(-7).map(p=>p.value)), bcbMean:mean(b.slice(-7).map(p=>p.value)), eiaSlope:slope(e,0.015), bcbSlope:slope(b,0.10) };
 }
 function slope(points: Point[], limit: number) {
