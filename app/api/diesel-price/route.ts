@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase-admin';
 import { SOURCES,HISTORY,MODEL_VERSION,boliviaDay,addDays,parseEia,parseBcb,reconstruction,makeForecast,evaluate,type Point,type ForecastRun } from '@/lib/diesel-model';
 export const maxDuration=60;
 export const dynamic='force-dynamic';
-async function sourceHtml(url:string){const r=await fetch(url,{signal:AbortSignal.timeout(15000),next:{revalidate:3600}});if(!r.ok)throw Error('source unavailable');return r.text();}
+async function sourceHtml(url:string){const r=await fetch(url,{signal:AbortSignal.timeout(25000),next:{revalidate:3600}});if(!r.ok)throw Error(`HTTP ${r.status}`);return r.text();}
 export async function GET(){
  try {
  const db=createAdminClient(), today=boliviaDay(), warnings:string[]=[];
@@ -24,7 +24,7 @@ export async function GET(){
  const parsed={eia:eiaResponse.status==='fulfilled'?parseEia(eiaResponse.value):[],bcb:bcbResponse.status==='fulfilled'?parseBcb(bcbResponse.value):[]};
  await Promise.all((['eia','bcb'] as const).map(async series=>{
   const values=parsed[series].filter(p=>p.day>=addDays(today,-120)&&p.day<=today);
-  if(!values.length){warnings.push(`No se pudo actualizar ${series.toUpperCase()}; se usará su historial guardado.`);return;}
+  if(!values.length){const result=series==='eia'?eiaResponse:bcbResponse;const reason=result.status==='rejected'?(result.reason?.name==='TimeoutError'?'tiempo de espera agotado':String(result.reason?.message??'conexión fallida')):'formato no reconocido';warnings.push(`No se pudo actualizar ${series.toUpperCase()} (${reason}); se usará su historial guardado.`);return;}
   const {error}=await db.from('fuel_price_market').upsert(values.map(p=>({...p,series,fetched_at:new Date().toISOString()})),{onConflict:'series,day'});
   if(error)warnings.push(`No se pudo guardar ${series.toUpperCase()}.`);
  }));
