@@ -1,5 +1,6 @@
 "use client";
 
+import DieselPriceDashboard from "./DieselPriceDashboard";
 import FuelLocationFilter, { distanceKm, type FuelLocation } from "./FuelLocationFilter";
 import FuelBoliviaDashboard from "./FuelBoliviaDashboard";
 import StationFuelHistory from "./FuelHistory";
@@ -36,10 +37,11 @@ export default function FuelSupplyDashboard(){
   const [nationalOpened,setNationalOpened]=useState(false);
   return <section aria-label="Combustibles">
     <div className="fuel-view-tabs" role="tablist" aria-label="Vistas de combustibles">
-      {[['stations','Departamentos y estaciones'],['bolivia','Bolivia total']].map(([id,label])=><button key={id} id={"fuel-tab-"+id} role="tab" aria-selected={tab===id} aria-controls={"fuel-panel-"+id} onClick={()=>{setTab(id);if(id==="bolivia")setNationalOpened(true);}}>{label}</button>)}
+      {[['stations','Departamentos y estaciones'],['bolivia','Bolivia total'],['price','Precio del diésel']].map(([id,label])=><button key={id} id={"fuel-tab-"+id} role="tab" aria-selected={tab===id} aria-controls={"fuel-panel-"+id} onClick={()=>{setTab(id);if(id==="bolivia")setNationalOpened(true);}}>{label}</button>)}
     </div>
     <div id="fuel-panel-stations" role="tabpanel" aria-labelledby="fuel-tab-stations" hidden={tab!=="stations"}><DepartmentFuelDashboard/></div>
     <div id="fuel-panel-bolivia" role="tabpanel" aria-labelledby="fuel-tab-bolivia" hidden={tab!=="bolivia"}>{nationalOpened&&<FuelBoliviaDashboard/>}</div>
+    {tab==="price"&&<div id="fuel-panel-price" role="tabpanel" aria-labelledby="fuel-tab-price"><DieselPriceDashboard/></div>}
   </section>;
 }
 

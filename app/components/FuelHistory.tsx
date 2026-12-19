@@ -25,7 +25,7 @@ export function useFuelHistory(product:string,department:number,station:number,d
 }
 export function FuelChart({points,metric,label}:{points:FuelPoint[];metric:"total_liters"|"index";label:string}){
   const [selected,setSelected]=useState<number|null>(null);
-  if(points.length<2)return <p className="history-empty">Se necesitan dos lecturas para mostrar la evolución.</p>;
+  if(points.length<2)return <p className="history-empty">Se necesitan dos lecturas para mostrar la evolución. El historial detallado se conserva durante 7 días.</p>;
   const values=points.map(p=>p[metric]);const low=metric==="index"?0:Math.max(0,Math.min(...values)*.95);
   const high=metric==="index"?100:Math.max(low+1,...values)*1.05;
   const first=Date.parse(points[0].observed_bucket),span=Math.max(1,Date.parse(points.at(-1)!.observed_bucket)-first);
