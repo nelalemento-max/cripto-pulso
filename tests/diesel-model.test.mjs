@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseEia,parseBcb,parseFred,inputsAt,makeForecast,evaluate,addDays,MODEL_VERSION} from '../lib/diesel-model.ts';
+import {parseEia,parseBcb,parseFred,inputsAt,makeForecast,evaluate,addDays,MODEL_VERSION,parseFredCsv,parseFredTable,mergeMarket,auditChanges,reconstruction} from '../lib/diesel-model.ts';
 const eia=Array.from({length:20},(_,i)=>({day:addDays('2026-11-30',i),value:.9-i*.002}));
 const bcb=eia.map(p=>({...p,value:12}));
 test('EIA retains missing days and converts US gallons without shifting columns',()=>{
@@ -32,3 +32,34 @@ test('hourly forecasts count once per day and never score a day still open',()=>
 });
 
 test('FRED fallback parses only the identified EIA recent-observations table',()=>{assert.deepEqual(parseFred('<table id="recent-obs"><tr><td>2026-12-15:&nbsp;</td><td>3.785411784</td></tr></table>'),[{day:'2026-12-15',value:1}]);assert.deepEqual(parseFred('<table><tr><td>2026-12-15:</td><td>99</td></tr></table>'),[]);});
+
+const points=(date,h,value)=>[{day:date,horizon:h,value,raw:value,low:value-.8,high:value+.8,adjustment:0}];
+const runs=[
+ {issued_day:'2026-12-21',issued_at:'2026-12-21T04:10:00Z',issued_hour:'2026-12-21T04:00:00Z',model_version:'eia-bcb-v1',official_base:17.67,points:points('2026-12-24',3,17.19)},
+ {issued_day:'2026-12-20',issued_at:'2026-12-20T18:49:00Z',issued_hour:'2026-12-20T18:00:00Z',model_version:'eia-bcb-v1',official_base:17.67,points:points('2026-12-24',4,17.05)}
+];
+const observations=[{observed_day:'2026-12-21',price_bob:17.67},{observed_day:'2026-12-24',price_bob:17.18}];
+test('FRED: CSV, full table, missing values and deduplication',()=>{
+ const csv=parseFredCsv('observation_date,DDFUELUSGULF\n2026-12-22,3.213\n2026-12-23,.');
+ assert.equal(csv.length,1);assert.equal(csv[0].day,'2026-12-22');
+ assert.equal(parseFredTable('<tr><td>2026-12-22</td><td>3.213</td></tr>').length,1);
+ assert.equal(parseFredTable('#2026-12-22|3.213').length,1);
+ assert.equal(mergeMarket(csv,csv).length,1);
+});
+test('historic v1 audit uses effective date, not announcement, and never future data',()=>{
+ assert.equal(auditChanges(runs,observations,'2026-12-23').length,0);
+ const audit=auditChanges(runs,observations,'2026-12-24');
+ assert.equal(audit[0].forecast,17.19);assert.equal(audit[0].absoluteError,.01);assert.equal(audit[0].dateKind,'effective');
+ assert.equal(evaluate(runs,observations,'2026-12-24',3).length,1);
+});
+test('v2 issues seven finite forecasts, correction is shrunk, history is not rewritten',()=>{
+ const eia=Array.from({length:14},(_,i)=>({day:addDays('2026-12-09',i),value:.95-i*.01}));
+ const bcb=Array.from({length:16},(_,i)=>({day:addDays('2026-12-09',i),value:12-i*.015}));
+ const before=JSON.stringify(runs);
+ const result=makeForecast(eia,bcb,'2026-12-24',17.18,runs,observations);
+ assert(result);assert.equal(result.model_version,MODEL_VERSION);assert.equal(result.points.length,7);
+ assert.equal(result.points[3].samples,1);assert.equal(result.points[3].adjustment,.01);
+ assert(result.points.every(p=>Number.isFinite(p.value)&&p.low<=p.value&&p.value<=p.high));
+ assert.equal(reconstruction(eia,bcb,'2026-12-24').at(-1).day,'2026-12-24');
+ assert.equal(JSON.stringify(runs),before);
+});
